@@ -57,6 +57,16 @@ button:active{transform:scale(.98)}
 .hist img{width:48px;height:60px;object-fit:cover;border-radius:6px;flex:none}
 .pair+.pair{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
 .ptop{display:flex;gap:8px;margin-bottom:8px}.ptop input{flex:1}.ptop .x{flex:none}
+.blurbtn{position:absolute;right:6px;top:6px;z-index:3;min-height:34px;padding:0 10px;font-size:13px;border-radius:99px;background:rgba(17,20,24,.75);color:#fff}
+.nudge{background:#eaf6fd;border:1px solid #bfe3f6;border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:15px}
+.nudge b{color:var(--blue2)}
+.ed{position:fixed;inset:0;background:#111418;z-index:30;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+.ed p{color:#fff;margin:4px 6px 8px;font-size:15px}
+.ed .stage{flex:1;display:grid;place-items:center;min-height:0}
+.ed canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:6px}
+.ed .bar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.ed .bar button{flex:1;min-height:50px;font-size:16px}
+.ed .sz button{flex:none;padding:0 18px;white-space:nowrap;background:#2a2f38;color:#fff}.ed .sz button.on{background:var(--blue);color:var(--ink)}
 .ver{font-size:13px;color:var(--sub);text-align:center;margin-top:14px}
 </style>
 </head>
@@ -68,6 +78,7 @@ button:active{transform:scale(.98)}
 </header>
 
 <main>
+  <div class="nudge" id="nudge" hidden></div>
   <div class="box">
     <h2>1. 사진 넣기</h2>
     <div id="pairs"></div>
@@ -77,8 +88,12 @@ button:active{transform:scale(.98)}
         <select id="kind"><option>입주청소</option><option>이사청소</option><option>거주청소</option><option>사무실 청소</option><option>매장 청소</option><option>상가 청소</option><option>학원 청소</option><option>욕실 청소</option><option>주방 청소</option><option>정기 청소</option></select></div>
       <div><label for="place">동네 (이번 현장)</label><input type="text" id="place" placeholder="예: 영통동"></div>
     </div>
+    <div class="row2">
+      <div><label for="size">규모 (선택)</label><input type="text" id="size" placeholder="예: 30평, 상가 1층"></div>
+      <div><label for="hours">작업 시간 (선택)</label><input type="text" id="hours" placeholder="예: 5시간, 2명"></div>
+    </div>
     <label for="memo">한마디 메모 (선택)</label>
-    <textarea id="memo" placeholder="예: 30평 아파트, 욕실 물때가 심했어요"></textarea>
+    <textarea id="memo" placeholder="예: 욕실 줄눈 곰팡이가 심했는데 다 지웠어요. 고객님이 이사 전날이라 급했어요"></textarea>
     <button class="go" id="go">홍보물 만들기</button>
     <div class="status" id="st" role="status"></div>
   </div>
@@ -126,6 +141,13 @@ button:active{transform:scale(.98)}
   <button class="ghost" id="updBtn" style="width:100%;margin-top:10px">업데이트 확인</button>
   <div class="ver"><span id="ver"></span> · <span id="updSt"></span></div>
 </div></div>
+
+<div class="ed" id="ed" hidden>
+  <p>가릴 곳(동·호수, 택배 송장, 사진 속 얼굴, 가족사진 등)을 손가락으로 문지르세요.</p>
+  <div class="stage"><canvas id="edCv"></canvas></div>
+  <div class="bar sz"><button data-s="0.03">작게</button><button data-s="0.06" class="on">중간</button><button data-s="0.11">크게</button></div>
+  <div class="bar"><button class="ghost" id="edUndo">되돌리기</button><button class="ghost" id="edCancel">취소</button><button class="pri" id="edDone">완료</button></div>
+</div>
 
 <div class="toast" id="toast" hidden></div>
 
