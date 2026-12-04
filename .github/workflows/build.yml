@@ -25,7 +25,10 @@ jobs:
           cp node_modules/@fontsource/black-han-sans/files/black-han-sans-korean-400-normal.woff2 node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2 www/fonts/
           cp node_modules/pretendard/dist/web/static/woff2/Pretendard-{Regular,SemiBold,ExtraBold}.woff2 www/fonts/
           (cd www && zip -qr ../site/update/bundle-$V.zip .)
-          echo "{\"version\":$V,\"url\":\"https://km20020418.github.io/cleanpromo-web/update/bundle-$V.zip\"}" > site/update/version.json
+          python3 scripts/inline.py www/index.html site/update/app-$V.html
+          echo "{\"version\":$V,\"url\":\"https://km20020418.github.io/cleanpromo-web/update/bundle-$V.zip\",\"html\":\"https://km20020418.github.io/cleanpromo-web/update/app-$V.html\"}" > site/update/version.json
+          mv www/index.html www/app.html
+          sed "s/__V__/$V/" scripts/loader.html > www/index.html
       - run: npx cap add android
       - run: pip install pillow && python3 scripts/icons.py
       - run: npx cap sync android
