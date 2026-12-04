@@ -135,7 +135,10 @@ button:active{transform:scale(.98)}
     <div><label for="bArea">주 활동 지역</label><input type="text" id="bArea" placeholder="예: 수원 영통"></div>
   </div>
   <label for="bInsta">인스타 아이디 (선택)</label><input type="text" id="bInsta" placeholder="@아이디">
-  <label for="aiCode">AI 연결 코드</label><input type="password" id="aiCode" placeholder="kimin님이 알려 준 코드" autocomplete="off">
+  <label for="aiCode">AI 연결 코드</label>
+  <div style="display:flex;gap:8px"><input type="password" id="aiCode" placeholder="kimin님이 알려 준 코드" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1"><button class="ghost" id="aiShow" style="flex:none">보기</button></div>
+  <button class="ghost" id="aiTest" style="width:100%;margin-top:8px">연결 확인</button>
+  <p class="hint" id="aiTestSt"></p>
   <p class="hint">코드가 없으면 기본 문구로 만들어져요.</p>
   <p class="hint" id="aiUse" style="color:var(--blue2)"></p>
   <details style="margin-top:8px"><summary class="hint">직접 Claude API 키 쓰기 (고급)</summary><input type="password" id="key" placeholder="sk-ant-..." autocomplete="off" style="margin-top:6px"></details>
