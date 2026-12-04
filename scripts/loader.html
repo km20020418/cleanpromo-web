@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>청소홍보</title></head>
+<body style="background:#f4f6f9">
+<script>
+/* 시작 화면: 받아 둔 새 버전이 있으면 그걸, 없으면 앱에 들어 있는 기본 버전을 연다 */
+(function(){
+  var BUILTIN = __V__, ls = null;
+  function local(){ location.replace('app.html'); }
+  try{ ls = window.localStorage; }catch(e){}
+  try{
+    var v = +(ls.getItem('app_ver') || 0), h = ls.getItem('app_html'), p = ls.getItem('boot_pending');
+    if(!h || v <= BUILTIN){ local(); return; }
+    if(p === String(v)){ ls.setItem('bad_ver', String(v)); ls.removeItem('app_html'); ls.removeItem('app_ver'); ls.removeItem('boot_pending'); local(); return; }
+    ls.setItem('boot_pending', String(v));
+    setTimeout(function(){ document.open(); document.write(h); document.close(); }, 0);
+  }catch(e){ local(); }
+})();
+</script>
+</body></html>
