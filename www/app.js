@@ -8,7 +8,7 @@ const VERSION = window.APP_VERSION || 0;
 
 const CH = [
   {k:'instagram', n:'인스타그램', btn:'인스타에 올리기', how:'글이 복사돼요 → 인스타 고르고 → 문구 칸을 길게 눌러 붙여넣기. 인스타용 디자인 5장이 한 번에 넘어가요.'},
-  {k:'blog', n:'네이버 블로그', btn:'블로그에 올리기', how:'사진이 안 넘어가면 "갤러리에 저장" → 블로그 앱 글쓰기에서 사진 추가. 글은 첫 줄은 제목, 나머지는 본문에 붙여넣기. 첫 사진을 대표이미지로 지정하세요.'},
+  {k:'blog', n:'네이버 블로그', btn:'블로그에 올리기', how:'사진이 순서대로 넘어가요(안 넘어가면 "갤러리에 저장" 후 블로그 앱에서 사진 추가). 글의 첫 줄은 제목, 나머지는 본문에 붙여넣고 [사진 1] 같은 표시 자리에 같은 번호 사진을 두세요. 사진 1을 대표이미지로 지정하세요.'},
   {k:'daangn', n:'당근', btn:'당근에 올리기', how:'당근은 공유로 사진이 안 넘어갈 수 있어요 → "갤러리에 저장" 후 당근 비즈프로필 소식 쓰기에서 사진 추가, 글은 붙여넣기'},
   {k:'place', n:'플레이스·카카오', btn:'플레이스·카카오에 올리기', how:'"갤러리에 저장" 후 스마트플레이스 소식 / 카카오채널 소식에서 사진 추가, 글은 붙여넣기'}
 ];
@@ -85,6 +85,18 @@ function drawPairs(){
 $('addPair').onclick = () => { if(pairs.length < MAXP){ pairs.push({B:null, A:null, label:''}); drawPairs(); } };
 drawPairs();
 const fullPairs = () => pairs.filter(p => p.B && p.A);
+/* 블로그용 사진 순서: 대표 → (공간마다) 청소 전·청소 후·전후 비교 → 달라진 점 → 문의 */
+function blogLabels(){
+  const fp = fullPairs(), L = ['대표 이미지'];
+  fp.forEach((p, n) => { const nm = p.label || (fp.length > 1 ? `공간 ${n+1}` : ''), pre = nm ? nm + ' ' : ''; L.push(pre + '청소 전', pre + '청소 후', pre + '전·후 비교'); });
+  return L.concat(['달라진 점', '문의 안내']);
+}
+function blogImages(){
+  const d = data(), fp = fullPairs(), r = (kind, extra) => CleanTpl.render(kind, Object.assign({}, d, extra || {})).toDataURL('image/jpeg', .9);
+  const out = [r('blog')];
+  fp.forEach((p, n) => out.push(scaled(p.B, 2048, .9), scaled(p.A, 2048, .9), fp.length > 1 ? r('pair', {pairIdx:n}) : r('cover')));
+  return out.concat([r('detail'), r('contact')]);
+}
 
 /* ---------- 개인정보 가리기 (모자이크 붓) ---------- */
 const ED = {n:0, w:'B', src:null, pix:null, strokes:[], cur:null, size:0.06};
@@ -166,7 +178,15 @@ function fallback(){
   return {
     title: defTitle(), sub: [p, k, m.split(/[,.\n]/)[0]].filter(Boolean).join(' · ').slice(0, 40),
     instagram: `${open}\n${m ? m+'\n' : ''}\n청소 전과 후, 사진으로 직접 비교해 보세요.\n${b.points.join(', ')}.\n${b.badge ? b.badge+', 편하게 맡겨 주세요.\n' : ''}\n${tel}\n문의는 DM 또는 전화 주세요!\n\n${tags}`,
-    blog: `${p ? '['+p+'] ' : ''}${k} 후기 | 청소 전·후 비교\n\n안녕하세요, ${b.logo.join('')}입니다.\n오늘은 ${p ? p+'에서 ' : ''}진행한 ${k} 현장을 소개해 드릴게요.\n\n[사진: 청소 전]\n${m || '오랫동안 쌓인 묵은 때와 먼지가 많았던 현장이었어요.'}\n\n[사진: 청소 후]\n구석구석 꼼꼼하게 마무리했습니다.\n\n${b.points.map(x => '✔ '+x).join('\n')}\n${b.svc ? '\n'+b.svc+' 모두 가능합니다.' : ''}\n정기적으로 청소가 필요한 사업장도 편하게 연락 주세요.\n${tel}`,
+    blog: (() => {
+      const L = blogLabels(), ph = n => `[사진 ${n+1}: ${L[n]}]`, fp = fullPairs();
+      const said = ['오랫동안 쌓인 묵은 때와 먼지가 많았던 현장이었어요.', '구석구석 꼼꼼하게 마무리했습니다.', '전·후를 나란히 놓고 보면 차이가 확실히 보이죠.'];
+      let t = `${p ? '['+p+'] ' : ''}${k} 후기 | 청소 전·후 비교\n\n${ph(0)}\n\n안녕하세요, ${b.logo.join('')}입니다.\n오늘은 ${p ? p+'에서 ' : ''}진행한 ${k} 현장을 소개해 드릴게요.${m ? '\n' + m : ''}\n`;
+      fp.forEach((q, n) => { const base = 1 + n*3; if(q.label) t += `\n■ ${q.label}\n`; [0,1,2].forEach(x => { t += `\n${ph(base + x)}\n${said[x]}\n`; }); });
+      const nd = L.length - 2;
+      t += `\n${ph(nd)}\n${b.points.map(x => '✔ '+x).join('\n')}\n\n${ph(nd+1)}\n${b.svc ? b.svc+' 모두 가능합니다.\n' : ''}정기적으로 청소가 필요한 사업장도 편하게 연락 주세요.\n${tel}`;
+      return t;
+    })(),
     daangn: `${p ? p+' ' : ''}이웃님들 안녕하세요! ${b.logo.join('')}입니다 😊\n오늘 ${k} 현장 전·후 사진 공유드려요.\n${m ? m+'\n' : ''}${b.badge ? b.badge+', ' : ''}동네에서 믿고 맡기실 수 있게 꼼꼼히 하겠습니다.\n${tel}`,
     place: `[${k} 현장 소식]${p ? ' '+p : ''}\n${m || '청소 전·후 사진으로 확인해 보세요.'}\n예약·견적 문의: ${b.tel || '전화 문의'}`
   };
@@ -216,7 +236,7 @@ async function aiTexts(){
 이번 현장: ${$('kind').value}, 장소: ${val('place') || '미입력'}, 규모: ${val('size') || '미입력'}, 작업 시간: ${val('hours') || '미입력'}, 메모: ${val('memo') || '없음'}\n최근에 쓴 제목들(이것과 겹치지 않는 새 표현으로): ${store.get('hist2', []).slice(0, 4).map(h => (h.title || '').replace(/\n/g, ' ')).filter(Boolean).join(' / ') || '없음'}\n블로그 글은 이번 현장만의 구체적인 내용(공간, 규모, 작업 시간, 메모 속 사연)을 중심으로, 매번 다른 구성과 표현으로 써 주세요.
 따뜻하고 친근한 사장님 말투로, 과장 광고 표현("최고","1위","100%") 없이 쓰세요.
 아래 JSON 하나만 출력하세요. 다른 말은 쓰지 마세요.
-{"title":"디자인 카드 제목. 사진 속 변화를 담은 짧은 문구 2줄, 각 줄 11자 이내, 줄 사이는 \\n","sub":"제목 아래 작은 설명 한 줄, 30자 이내(장소 · 청소 종류 · 특징)","changes":["사진에서 실제로 보이는 달라진 점 3개. 각 14자 이내 짧은 문구(예: 욕실 물때 제거)"],"instagram":"인스타 캡션 5~8줄, 빈 줄 후 지역·청소종류 해시태그 12~18개","blog":"첫 줄은 검색에 잘 걸리는 블로그 제목(지역+청소종류+후기). 다음 줄부터 본문 600~900자, 중간에 [사진: 청소 전], [사진: 청소 후] 자리 표시, 마지막에 문의 안내","daangn":"당근 비즈프로필 소식 4~6줄, 이웃에게 말하듯","place":"네이버 플레이스/카카오채널 소식 3~4줄"}`;
+{"title":"디자인 카드 제목. 사진 속 변화를 담은 짧은 문구 2줄, 각 줄 11자 이내, 줄 사이는 \\n","sub":"제목 아래 작은 설명 한 줄, 30자 이내(장소 · 청소 종류 · 특징)","changes":["사진에서 실제로 보이는 달라진 점 3개. 각 14자 이내 짧은 문구(예: 욕실 물때 제거)"],"instagram":"인스타 캡션 5~8줄, 빈 줄 후 지역·청소종류 해시태그 12~18개","blog":"첫 줄은 검색에 잘 걸리는 블로그 제목(지역+청소종류+후기). 다음 줄부터 본문 800~1200자. 사진 ${blogLabels().length}장이 이 순서로 들어가니 본문 곳곳에 '[사진 1: 대표 이미지]'처럼 번호와 이름을 그대로 써서 자리 표시하고 각 사진 아래 1~3문장 설명: ${blogLabels().map((l, i) => `[사진 ${i+1}: ${l}]`).join(' ')}. 마지막에 문의 안내","daangn":"당근 비즈프로필 소식 4~6줄, 이웃에게 말하듯","place":"네이버 플레이스/카카오채널 소식 3~4줄"}`;
   const content = [
     ...fullPairs().flatMap((p, n, all) => [
       {type:'text', text:`[공간 ${n+1}${p.label ? ' · ' + p.label : ''} · 청소 전]`}, {type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64(scaled(p.B, all.length > 1 ? 800 : 1024, .8))}},
@@ -319,7 +339,7 @@ $('share').onclick = async () => {
   await renderAll();
   const t = texts[cur] || '';
   const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
-  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
+  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)) : cur === 'blog' ? blogImages() : [jpg('square')];
   shareFiles(set, t, false); logPost();
 };
 /* 갤러리에 저장: 당근·블로그처럼 공유로 사진이 안 넘어가는 앱은 앱 안에서 사진을 고르면 된다 */
@@ -334,7 +354,7 @@ $('saveImg').onclick = async () => {
   await renderAll();
   const t = texts[cur] || ''; await copyText(t);
   const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
-  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)).concat([jpg('story')]) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
+  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)).concat([jpg('story')]) : cur === 'blog' ? blogImages() : [jpg('square')];
   try{
     const M = P('Media'), alb = await albumId(M), ts = Date.now();
     for(let i = 0; i < set.length; i++){
