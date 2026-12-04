@@ -13,9 +13,10 @@ const CH = [
   {k:'place', n:'플레이스·카카오', btn:'플레이스·카카오에 올리기', how:'글이 복사돼요 → 스마트플레이스 소식 / 카카오채널 소식에 붙여넣기'}
 ];
 const LABEL = {cover:'인스타 1 표지', before:'인스타 2 청소 전', after:'인스타 3 청소 후', detail:'인스타 4 달라진 점', contact:'인스타 5 문의', blog:'블로그 대표', square:'당근·카카오', story:'스토리'};
+const AI_URL = 'https://cleanpromo-ai.km20020418.workers.dev';
 const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-5', 'claude-haiku-4-5'];
 const DEF = {logo1:'청소', logo2:'전문', bTel:'010-7532-4080', bSvc:'입주 · 사무실 · 매장 · 상가 · 학원',
-  bPts:'깔끔하고 꼼꼼한 청소\n정기 관리 가능\n합리적인 비용', bBadge:'여성 안심 청소', bArea:'', bInsta:'', key:''};
+  bPts:'깔끔하고 꼼꼼한 청소\n정기 관리 가능\n합리적인 비용', bBadge:'여성 안심 청소', bArea:'', bInsta:'', aiCode:'', key:''};
 
 let texts = {}, cur = 'instagram', canv = {}, charImg = null, jobs = [];
 const pairs = [{B:null, A:null, label:''}];
@@ -172,7 +173,8 @@ function fallback(){
 }
 
 /* ---------- AI 문구 (Claude API) ---------- */
-async function aiTexts(key){
+async function aiTexts(){
+  const code = val('aiCode'), key = val('key');
   const b = brand();
   const prompt = `당신은 동네 청소업체의 SNS 홍보 담당입니다. 첨부된 사진은 공간별 [청소 전], [청소 후] 사진 쌍입니다(1~3곳). 여러 곳이면 공간마다 달라진 점을 골고루 다뤄 주세요. 사진에서 실제로 보이는 변화(물때, 기름때, 먼지, 얼룩, 바닥 광택 등)를 구체적으로 짚어 주세요. 사진에 보이지 않는 것은 지어내지 마세요. 고객 후기·별점·고객 발언을 지어내지 마세요.
 업체 로고 이름: ${b.logo.join('')} / 전화: ${b.tel || '없음'} / 서비스: ${b.svc} / 강점: ${b.points.join(', ')} / 강조: ${b.badge} / 활동지역: ${b.area || '미입력'} / 인스타: ${b.insta || '없음'}
@@ -188,9 +190,10 @@ async function aiTexts(key){
   ];
   let lastErr;
   for(const model of [store.get('model', null), ...MODELS].filter(Boolean)){
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await fetch(code ? AI_URL : 'https://api.anthropic.com/v1/messages', {
       method:'POST',
-      headers:{'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
+      headers: code ? {'content-type':'application/json', 'x-app-token':code}
+        : {'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
       body: JSON.stringify({model, max_tokens:3000, messages:[{role:'user', content}]})
     });
     const j = await r.json().catch(() => ({}));
@@ -213,21 +216,21 @@ async function run(){
   if(!imgs.B || !imgs.A){ $('st').textContent = '첫 번째 공간의 청소 전·후 사진을 먼저 넣어 주세요.'; return; }
   if(pairs.some(p => !!p.B !== !!p.A)) toast('전·후 사진이 둘 다 있는 공간만 쓸게요', 3000);
   if(!val('bTel')){ $('setSheet').hidden = false; toast('전화번호를 먼저 적어 주세요'); return; }
-  const key = val('key');
+  const key = val('aiCode') || val('key');
   $('go').disabled = $('regen').disabled = true;
   $('st').textContent = key ? '사진을 보고 글을 쓰는 중이에요… (20~40초)' : '만드는 중…'; $('st').classList.add('pulse');
   if(key){
-    try{ texts = await aiTexts(key); $('st').textContent = '완성! 디자인을 확인하고 올려 보세요.'; }
+    try{ texts = await aiTexts(); $('st').textContent = '완성! 디자인을 확인하고 올려 보세요.'; }
     catch(e){
       texts = fallback();
       const s = e && e.status;
-      $('st').textContent = s === 401 ? 'AI 키가 맞지 않아요(설정 확인). 기본 문구로 만들었어요.'
+      $('st').textContent = s === 401 ? 'AI 연결 코드가 맞지 않아요(설정 확인). 기본 문구로 만들었어요.'
         : s === 429 || s === 529 ? 'AI가 바빠요. 잠시 후 다시 해 주세요. 우선 기본 문구로 만들었어요.'
         : s === 400 && /credit|balance/i.test(e.msg) ? 'AI 키 잔액이 부족해요. 기본 문구로 만들었어요.'
         : navigator.onLine === false ? '인터넷 연결이 없어 기본 문구로 만들었어요.'
         : 'AI 문구를 못 받아 기본 문구로 만들었어요.';
     }
-  } else { texts = fallback(); $('st').textContent = '완성! (설정에 AI 키를 넣으면 사진을 보고 더 자연스럽게 써 줘요)'; }
+  } else { texts = fallback(); $('st').textContent = '완성! (설정에 AI 연결 코드를 넣으면 사진을 보고 더 자연스럽게 써 줘요)'; }
   $('title').value = texts.title || defTitle();
   $('st').classList.remove('pulse'); $('go').disabled = $('regen').disabled = false;
   $('res').hidden = false; await renderAll(); show('instagram');
