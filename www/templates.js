@@ -4,7 +4,7 @@
 const BLUE = '#5bb6e8', BLUE_TXT = '#1f86c7', INK = '#111418', GRAY = '#6b7280', WHITE = '#ffffff';
 const PT = '"Pretendard", system-ui, sans-serif', ANTON = '"Anton", "Pretendard", sans-serif', BHS = '"BHS", sans-serif';
 let LOGO = ['청소','전문'];
-const SIZES = {cover:[1080,1350], before:[1080,1350], after:[1080,1350], detail:[1080,1350], contact:[1080,1350], blog:[1080,1080], square:[1080,1080], story:[1080,1920]};
+const SIZES = {cover:[1080,1350], pair:[1080,1350], before:[1080,1350], after:[1080,1350], detail:[1080,1350], contact:[1080,1350], blog:[1080,1080], square:[1080,1080], story:[1080,1920]};
 
 function rr(x, X, Y, W, H, r){ x.beginPath(); x.moveTo(X+r, Y); x.arcTo(X+W, Y, X+W, Y+H, r); x.arcTo(X+W, Y+H, X, Y+H, r); x.arcTo(X, Y+H, X, Y, r); x.arcTo(X, Y, X+W, Y, r); x.closePath(); }
 function photo(x, im, X, Y, W, H, r = 0){
@@ -79,6 +79,18 @@ const T = {
     pill(x, label, 56, 56, bg, fg, 44);
     font(x, 600, 36, PT); x.fillStyle = WHITE; x.fillText([d.place, d.kind].filter(Boolean).join(' · '), 60, 1290);
     mark(x, 1080 - 60 - 126, 1350 - 60 - 84, 84);
+  },
+  /* 여러 공간일 때: 공간별 전·후 비교 한 장 */
+  pair(x, d){
+    const p = (d.pairs || [])[d.pairIdx || 0] || {B:d.before, A:d.after, label:''}, n = (d.pairIdx || 0) + 1, total = (d.pairs || []).length || 1;
+    x.fillStyle = WHITE; x.fillRect(0, 0, 1080, 1350);
+    const head = p.label || `공간 ${n}`;
+    const s = fitOne(x, head, 760, 72, 800, PT); x.fillStyle = INK; x.fillText(head, 64, 132);
+    font(x, 500, 34, PT); x.fillStyle = GRAY; x.fillText([d.place, d.kind].filter(Boolean).join(' · '), 66, 196);
+    font(x, 600, 34, PT); x.fillStyle = BLUE_TXT; x.textAlign = 'right'; x.fillText(`${n} / ${total}`, 1016, 132); x.textAlign = 'left';
+    const top = 250, gap = 10, w = (1080 - gap)/2;
+    photo(x, p.B, 0, top, w, 1350 - top); photo(x, p.A, w + gap, top, w, 1350 - top);
+    pill(x, '청소 전', 28, 1350 - 92, INK, WHITE, 30); pill(x, '청소 후', w + gap + 28, 1350 - 92, BLUE, INK, 30);
   },
   /* 인스타 4장: 무엇이 달라졌는지 */
   detail(x, d){
@@ -155,7 +167,7 @@ const T = {
 };
 
 window.CleanTpl = {
-  SIZES, kinds: Object.keys(T).filter(k => k[0] !== '_'),
+  SIZES, kinds: Object.keys(T).filter(k => k[0] !== '_' && k !== 'pair'),
   render(kind, d, canvas){
     const [w, h] = SIZES[kind]; const c = canvas || document.createElement('canvas'); c.width = w; c.height = h;
     LOGO = d.logo && d.logo.length === 2 ? d.logo : LOGO; const x = c.getContext('2d'); x.textBaseline = 'alphabetic'; T[kind](x, d); return c;
