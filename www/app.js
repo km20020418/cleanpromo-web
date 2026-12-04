@@ -45,7 +45,7 @@ $('closeSet').onclick = () => { saveSettings(); $('setSheet').hidden = true; hea
 /* ---------- 사진 ---------- */
 function loadImg(src){ return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
 loadImg(window.CHAR_IMG).then(im => charImg = im).catch(() => {});
-function setImg(n, which, im){ pairs[n][which] = im; const el = $(`img${which}${n}`); if(el){ el.src = im.src; el.hidden = false; } }
+function setImg(n, which, im){ pairs[n][which] = im; const el = $(`img${which}${n}`); if(el){ el.src = im.src; el.hidden = false; } const b = $(`bl${which}${n}`); if(b) b.hidden = false; }
 async function pick(n, which, file){
   if(!file) return;
   try{ setImg(n, which, await loadImg(URL.createObjectURL(file))); }
@@ -66,12 +66,13 @@ function drawPairs(){
   pairs.forEach((p, n) => {
     const wrap = document.createElement('div'); wrap.className = 'pair';
     wrap.innerHTML = `<div class="ptop"><input type="text" id="lab${n}" placeholder="${n ? '공간 이름 (예: 주방)' : '공간 이름 (선택, 예: 욕실)'}">${n ? `<button class="ghost x" data-n="${n}">삭제</button>` : ''}</div>
-      <div class="pics">${['B','A'].map(w => `<div class="drop ${w === 'A' ? 'after' : 'before'}"><span class="tag">${w === 'B' ? '청소 전' : '청소 후'}</span><div><b>${w === 'B' ? '청소 전' : '청소 후'}</b>눌러서 선택</div><img id="img${w}${n}" alt="" hidden><input type="file" accept="image/*" id="f${w}${n}" aria-label="${w === 'B' ? '청소 전' : '청소 후'} 사진 ${n+1}"></div>`).join('')}</div>`;
+      <div class="pics">${['B','A'].map(w => `<div class="drop ${w === 'A' ? 'after' : 'before'}"><span class="tag">${w === 'B' ? '청소 전' : '청소 후'}</span><div><b>${w === 'B' ? '청소 전' : '청소 후'}</b>눌러서 선택</div><img id="img${w}${n}" alt="" hidden><button class="blurbtn" id="bl${w}${n}" hidden>가리기</button><input type="file" accept="image/*" id="f${w}${n}" aria-label="${w === 'B' ? '청소 전' : '청소 후'} 사진 ${n+1}"></div>`).join('')}</div>`;
     box.append(wrap);
     $(`lab${n}`).value = p.label || '';
     $(`lab${n}`).addEventListener('input', e => { p.label = e.target.value.trim(); });
     ['B','A'].forEach(w => {
-      if(p[w]){ const el = $(`img${w}${n}`); el.src = p[w].src; el.hidden = false; }
+      if(p[w]){ const el = $(`img${w}${n}`); el.src = p[w].src; el.hidden = false; $(`bl${w}${n}`).hidden = false; }
+      $(`bl${w}${n}`).addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openEditor(n, w); });
       const f = $(`f${w}${n}`);
       f.addEventListener('change', e => pick(n, w, e.target.files[0]));
       if(hasCam) f.addEventListener('click', e => { e.preventDefault(); camPick(n, w); });
@@ -83,6 +84,46 @@ function drawPairs(){
 $('addPair').onclick = () => { if(pairs.length < MAXP){ pairs.push({B:null, A:null, label:''}); drawPairs(); } };
 drawPairs();
 const fullPairs = () => pairs.filter(p => p.B && p.A);
+
+/* ---------- 개인정보 가리기 (모자이크 붓) ---------- */
+const ED = {n:0, w:'B', src:null, pix:null, strokes:[], cur:null, size:0.06};
+function openEditor(n, w){
+  const im = pairs[n][w]; if(!im) return;
+  const s = Math.min(1, 2048/Math.max(im.width, im.height)), W = Math.round(im.width*s), H = Math.round(im.height*s);
+  const src = document.createElement('canvas'); src.width = W; src.height = H; src.getContext('2d').drawImage(im, 0, 0, W, H);
+  const blk = Math.max(12, Math.round(Math.max(W, H)/45)), sm = document.createElement('canvas');
+  sm.width = Math.ceil(W/blk); sm.height = Math.ceil(H/blk); sm.getContext('2d').drawImage(src, 0, 0, sm.width, sm.height);
+  const pix = document.createElement('canvas'); pix.width = W; pix.height = H; const px = pix.getContext('2d'); px.imageSmoothingEnabled = false; px.drawImage(sm, 0, 0, W, H);
+  Object.assign(ED, {n, w, src, pix, strokes:[], cur:null});
+  const cv = $('edCv'); cv.width = W; cv.height = H; edDraw(); $('ed').hidden = false;
+}
+function edDraw(){
+  const cv = $('edCv'), x = cv.getContext('2d');
+  x.drawImage(ED.src, 0, 0);
+  const all = ED.cur ? ED.strokes.concat([ED.cur]) : ED.strokes;
+  if(!all.length) return;
+  x.save(); x.beginPath();
+  all.forEach(st => st.pts.forEach(([a, b]) => { x.moveTo(a + st.r, b); x.arc(a, b, st.r, 0, Math.PI*2); }));
+  x.clip(); x.drawImage(ED.pix, 0, 0); x.restore();
+}
+(() => {
+  const cv = $('edCv');
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const add = p => { const q = ED.cur.pts, l = q[q.length-1]; if(l){ const d = Math.hypot(p[0]-l[0], p[1]-l[1]), step = ED.cur.r/2; for(let t = step; t < d; t += step) q.push([l[0] + (p[0]-l[0])*t/d, l[1] + (p[1]-l[1])*t/d]); } q.push(p); };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ED.cur = {r: Math.max(cv.width, cv.height)*ED.size/2, pts:[]}; add(pt(e)); edDraw(); });
+  cv.addEventListener('pointermove', e => { if(!ED.cur) return; add(pt(e)); edDraw(); });
+  const end = () => { if(ED.cur){ ED.strokes.push(ED.cur); ED.cur = null; edDraw(); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  document.querySelectorAll('.ed .sz button').forEach(b => b.onclick = () => { ED.size = +b.dataset.s; document.querySelectorAll('.ed .sz button').forEach(o => o.classList.toggle('on', o === b)); });
+  $('edUndo').onclick = () => { ED.strokes.pop(); edDraw(); };
+  $('edCancel').onclick = () => { $('ed').hidden = true; };
+  $('edDone').onclick = async () => {
+    $('ed').hidden = true;
+    if(!ED.strokes.length) return;
+    setImg(ED.n, ED.w, await loadImg($('edCv').toDataURL('image/jpeg', .92)));
+    renderAll(); toast('가렸어요');
+  };
+})();
 function scaled(im, max, q = .85){ const s = Math.min(1, max/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
 const b64 = d => d.slice(d.indexOf(',')+1);
 
@@ -116,12 +157,14 @@ let tmr; $('title').addEventListener('input', () => { clearTimeout(tmr); tmr = s
 
 /* ---------- 기본 문구 ---------- */
 function fallback(){
-  const b = brand(), k = $('kind').value, p = val('place') || b.area, m = val('memo');
+  const b = brand(), k = $('kind').value, p = val('place') || b.area, m = [val('size'), val('hours') && val('hours') + ' 작업', val('memo')].filter(Boolean).join(', ');
+  const pickOne = a => a[Math.floor(Math.random() * a.length)];
+  const open = pickOne([`${p ? p+' ' : ''}${k} 다녀왔어요 ✨`, `오늘은 ${p ? p+'에서 ' : ''}${k} 했어요 🧽`, `${p ? p+' ' : ''}${k} 현장, 전·후 비교해 보세요 👀`]);
   const tag = s => '#' + s.replace(/[\s·]/g, ''), tel = b.tel ? `☎ ${b.tel}` : '';
   const tags = [...new Set([p && tag(p.split(' ')[0]+k.replace(/\s/g,'')), b.area && tag(b.area.split(' ').pop()+'청소'), tag(k), tag(k.replace(/\s/g,'')+'업체'), '#청소전후', '#청소업체', '#청소전문', '#정기청소', '#사무실청소', '#입주청소'].filter(Boolean))].join(' ');
   return {
     title: defTitle(), sub: [p, k, m.split(/[,.\n]/)[0]].filter(Boolean).join(' · ').slice(0, 40),
-    instagram: `${p ? p+' ' : ''}${k} 다녀왔어요 ✨\n${m ? m+'\n' : ''}\n청소 전과 후, 사진으로 직접 비교해 보세요.\n${b.points.join(', ')}.\n${b.badge ? b.badge+', 편하게 맡겨 주세요.\n' : ''}\n${tel}\n문의는 DM 또는 전화 주세요!\n\n${tags}`,
+    instagram: `${open}\n${m ? m+'\n' : ''}\n청소 전과 후, 사진으로 직접 비교해 보세요.\n${b.points.join(', ')}.\n${b.badge ? b.badge+', 편하게 맡겨 주세요.\n' : ''}\n${tel}\n문의는 DM 또는 전화 주세요!\n\n${tags}`,
     blog: `${p ? '['+p+'] ' : ''}${k} 후기 | 청소 전·후 비교\n\n안녕하세요, ${b.logo.join('')}입니다.\n오늘은 ${p ? p+'에서 ' : ''}진행한 ${k} 현장을 소개해 드릴게요.\n\n[사진: 청소 전]\n${m || '오랫동안 쌓인 묵은 때와 먼지가 많았던 현장이었어요.'}\n\n[사진: 청소 후]\n구석구석 꼼꼼하게 마무리했습니다.\n\n${b.points.map(x => '✔ '+x).join('\n')}\n${b.svc ? '\n'+b.svc+' 모두 가능합니다.' : ''}\n정기적으로 청소가 필요한 사업장도 편하게 연락 주세요.\n${tel}`,
     daangn: `${p ? p+' ' : ''}이웃님들 안녕하세요! ${b.logo.join('')}입니다 😊\n오늘 ${k} 현장 전·후 사진 공유드려요.\n${m ? m+'\n' : ''}${b.badge ? b.badge+', ' : ''}동네에서 믿고 맡기실 수 있게 꼼꼼히 하겠습니다.\n${tel}`,
     place: `[${k} 현장 소식]${p ? ' '+p : ''}\n${m || '청소 전·후 사진으로 확인해 보세요.'}\n예약·견적 문의: ${b.tel || '전화 문의'}`
@@ -133,7 +176,7 @@ async function aiTexts(key){
   const b = brand();
   const prompt = `당신은 동네 청소업체의 SNS 홍보 담당입니다. 첨부된 사진은 공간별 [청소 전], [청소 후] 사진 쌍입니다(1~3곳). 여러 곳이면 공간마다 달라진 점을 골고루 다뤄 주세요. 사진에서 실제로 보이는 변화(물때, 기름때, 먼지, 얼룩, 바닥 광택 등)를 구체적으로 짚어 주세요. 사진에 보이지 않는 것은 지어내지 마세요. 고객 후기·별점·고객 발언을 지어내지 마세요.
 업체 로고 이름: ${b.logo.join('')} / 전화: ${b.tel || '없음'} / 서비스: ${b.svc} / 강점: ${b.points.join(', ')} / 강조: ${b.badge} / 활동지역: ${b.area || '미입력'} / 인스타: ${b.insta || '없음'}
-이번 현장: ${$('kind').value}, 장소: ${val('place') || '미입력'}, 메모: ${val('memo') || '없음'}
+이번 현장: ${$('kind').value}, 장소: ${val('place') || '미입력'}, 규모: ${val('size') || '미입력'}, 작업 시간: ${val('hours') || '미입력'}, 메모: ${val('memo') || '없음'}\n최근에 쓴 제목들(이것과 겹치지 않는 새 표현으로): ${store.get('hist2', []).slice(0, 4).map(h => (h.title || '').replace(/\n/g, ' ')).filter(Boolean).join(' / ') || '없음'}\n블로그 글은 이번 현장만의 구체적인 내용(공간, 규모, 작업 시간, 메모 속 사연)을 중심으로, 매번 다른 구성과 표현으로 써 주세요.
 따뜻하고 친근한 사장님 말투로, 과장 광고 표현("최고","1위","100%") 없이 쓰세요.
 아래 JSON 하나만 출력하세요. 다른 말은 쓰지 마세요.
 {"title":"디자인 카드 제목. 사진 속 변화를 담은 짧은 문구 2줄, 각 줄 11자 이내, 줄 사이는 \\n","sub":"제목 아래 작은 설명 한 줄, 30자 이내(장소 · 청소 종류 · 특징)","changes":["사진에서 실제로 보이는 달라진 점 3개. 각 14자 이내 짧은 문구(예: 욕실 물때 제거)"],"instagram":"인스타 캡션 5~8줄, 빈 줄 후 지역·청소종류 해시태그 12~18개","blog":"첫 줄은 검색에 잘 걸리는 블로그 제목(지역+청소종류+후기). 다음 줄부터 본문 600~900자, 중간에 [사진: 청소 전], [사진: 청소 후] 자리 표시, 마지막에 문의 안내","daangn":"당근 비즈프로필 소식 4~6줄, 이웃에게 말하듯","place":"네이버 플레이스/카카오채널 소식 3~4줄"}`;
@@ -220,12 +263,23 @@ async function shareFiles(list, text, withText){
   }catch(e){ if(!/cancel/i.test(String(e && e.message))) toast('공유를 열 수 없어요: ' + (e && e.message || '')); }
 }
 const jpg = k => canv[k].toDataURL('image/jpeg', .92);
+function logPost(){ const a = store.get('posts', []); a.unshift(Date.now()); store.set('posts', a.slice(0, 100)); nudge(); }
+function nudge(){
+  const a = store.get('posts', []), now = Date.now(), wk = a.filter(t => now - t < 7*864e5).length, el = $('nudge');
+  if(!a.length){ el.hidden = true; return; }
+  const days = Math.floor((now - a[0]) / 864e5);
+  el.textContent = ''; const b = document.createElement('b');
+  if(days >= 3){ b.textContent = `마지막 홍보가 ${days}일 전이에요.`; el.append(b, ' 오늘 현장 사진으로 하나 올려 볼까요?'); }
+  else { b.textContent = `이번 주 ${wk}번 올렸어요.`; el.append(b, wk >= 3 ? ' 목표(주 3회) 달성! 👍' : ` 주 3회가 목표예요 (${3 - wk}번 남음)`); }
+  el.hidden = false;
+}
+nudge();
 $('share').onclick = async () => {
   await renderAll();
   const t = texts[cur] || '';
   const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
   const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
-  shareFiles(set, t, cur !== 'instagram');
+  shareFiles(set, t, cur !== 'instagram'); logPost();
 };
 $('story').onclick = async () => { await renderAll(); shareFiles([jpg('story')], '', false); };
 
@@ -233,7 +287,7 @@ $('story').onclick = async () => { await renderAll(); shareFiles([jpg('story')],
 async function saveHistory(){
   const h = store.get('hist2', []);
   const id = Date.now();
-  const item = {id, when:new Date().toLocaleDateString('ko-KR'), kind:$('kind').value, place:val('place'), memo:val('memo'), title:$('title').value, texts, thumb:canv.cover ? scaled(canv.cover, 160, .7) : ''};
+  const item = {id, when:new Date().toLocaleDateString('ko-KR'), kind:$('kind').value, place:val('place'), memo:val('memo'), size:val('size'), hours:val('hours'), title:$('title').value, texts, thumb:canv.cover ? scaled(canv.cover, 160, .7) : ''};
   if(native){
     try{
       const fp = fullPairs();
@@ -271,7 +325,7 @@ async function openHistory(it){
     }
     pairs.length = 1; Object.assign(pairs[0], loaded[0]); loaded.slice(1).forEach(p => pairs.push(p));
     drawPairs();
-    $('kind').value = it.kind; $('place').value = it.place || ''; $('memo').value = it.memo || '';
+    $('kind').value = it.kind; $('place').value = it.place || ''; $('memo').value = it.memo || ''; $('size').value = it.size || ''; $('hours').value = it.hours || '';
     texts = it.texts; $('title').value = it.title || texts.title || defTitle();
     $('res').hidden = false; await renderAll(); show('instagram');
     $('res').scrollIntoView({behavior:'smooth'});
