@@ -378,26 +378,32 @@ renderHistory();
 function setUpd(t){ $('updSt').textContent = t; }
 let lastCheck = 0, checking = false;
 async function checkUpdate(manual){
-  const U = P('CapacitorUpdater');
-  if(!U){ if(manual) setUpd('휴대폰 앱에서만 업데이트돼요'); return; }
+  if(!native){ if(manual) setUpd('휴대폰 앱에서만 업데이트돼요'); return; }
   if(checking) return; checking = true; lastCheck = Date.now();
-  try{ await U.notifyAppReady(); }catch(e){}
   try{
     setUpd('새 버전 확인 중…');
     const r = await fetch(UPDATE_URL + '?t=' + Date.now());
     if(!r.ok){ setUpd(`확인 실패 (${r.status})`); return; }
     const v = await r.json();
     if(!(Number(v.version) > Number(VERSION))){ setUpd('최신 버전이에요'); return; }
+    if(!v.html){ setUpd('새 버전은 설치 파일로 받아 주세요'); return; }
+    if(!manual && Number(v.version) <= Number(localStorage.getItem('bad_ver') || 0)){ setUpd(`버전 ${v.version}에 문제가 있어 건너뛰었어요`); return; }
     setUpd(`버전 ${v.version} 받는 중…`);
-    if(manual) toast(`버전 ${v.version} 받는 중이에요…`, 5000);
-    const bundle = await U.download({url: v.url, version: String(v.version)});
+    if(manual) toast(`버전 ${v.version} 받는 중이에요…`, 4000);
+    const res = await fetch(v.html + '?t=' + Date.now());
+    if(!res.ok) throw new Error(`파일을 받지 못했어요 (${res.status})`);
+    const h = await res.text();
+    if(!h.includes('CleanTpl') || !h.includes('APP_VERSION')) throw new Error('받은 파일이 이상해요');
+    localStorage.setItem('app_html', h); localStorage.setItem('app_ver', String(v.version)); localStorage.removeItem('boot_pending');
     const busy = pairs.some(p => p.B || p.A) || !$('setSheet').hidden;
-    if(busy && !manual){ await U.next({id: bundle.id}); setUpd(`버전 ${v.version} 준비됨 · 앱을 다시 켜면 적용돼요`); }
-    else { setUpd('적용 중…'); await U.set({id: bundle.id}); }
-  }catch(e){ setUpd('업데이트 오류: ' + ((e && (e.message || e.code)) || e)); }
+    if(busy && !manual) setUpd(`버전 ${v.version} 준비됨 · 앱을 다시 켜면 적용돼요`);
+    else { setUpd('적용 중…'); location.replace('index.html'); }
+  }catch(e){ setUpd('업데이트 오류: ' + ((e && e.message) || e)); }
   finally{ checking = false; }
 }
 $('updBtn').onclick = () => checkUpdate(true);
 document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - lastCheck > 5*60*1000) checkUpdate(false); });
 setTimeout(() => checkUpdate(false), 800);
+/* 여기까지 왔으면 정상 시작 — 시작 실패 표시를 지운다 */
+try{ localStorage.removeItem('boot_pending'); }catch(e){}
 })();
