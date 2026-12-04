@@ -194,6 +194,18 @@ function showUsage(){
     : `오늘 AI 사용 ${u.n}회${lim} · ${fmtTime(resetAt())}에 초기화돼요`;
 }
 showUsage();
+$('aiShow').onclick = () => { const i = $('aiCode'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('aiShow').textContent = show ? '숨기기' : '보기'; };
+$('aiTest').onclick = async () => {
+  const code = val('aiCode'), st = $('aiTestSt');
+  if(!code){ st.textContent = '먼저 연결 코드를 넣어 주세요.'; return; }
+  st.textContent = '확인 중…';
+  try{
+    const r = await fetch(AI_URL, {method:'POST', headers:{'content-type':'application/json', 'x-app-token':code}, body:'{}'});
+    st.textContent = r.status === 401 ? '❌ 코드가 맞지 않아요. 띄어쓰기·대소문자를 확인해 주세요.'
+      : r.status === 400 ? '✅ 연결됐어요! 저장하고 닫기를 눌러 주세요.'
+      : `서버 응답이 이상해요 (${r.status}). kimin님께 알려 주세요.`;
+  }catch(e){ st.textContent = '인터넷 연결을 확인해 주세요.'; }
+};
 
 /* ---------- AI 문구 (Claude API) ---------- */
 async function aiTexts(){
