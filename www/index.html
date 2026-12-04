@@ -55,6 +55,8 @@ button:active{transform:scale(.98)}
 .hist{display:grid;gap:8px}
 .hist button{display:flex;gap:10px;align-items:center;text-align:left;background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:500;font-size:15px;padding:8px;min-height:64px}
 .hist img{width:48px;height:60px;object-fit:cover;border-radius:6px;flex:none}
+.pair+.pair{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.ptop{display:flex;gap:8px;margin-bottom:8px}.ptop input{flex:1}.ptop .x{flex:none}
 .ver{font-size:13px;color:var(--sub);text-align:center;margin-top:14px}
 </style>
 </head>
@@ -68,10 +70,8 @@ button:active{transform:scale(.98)}
 <main>
   <div class="box">
     <h2>1. 사진 넣기</h2>
-    <div class="pics">
-      <div class="drop before"><span class="tag">청소 전</span><div><b>청소 전</b>눌러서 선택</div><img id="imgB" alt="" hidden><input type="file" accept="image/*" id="fB" aria-label="청소 전 사진"></div>
-      <div class="drop after"><span class="tag">청소 후</span><div><b>청소 후</b>눌러서 선택</div><img id="imgA" alt="" hidden><input type="file" accept="image/*" id="fA" aria-label="청소 후 사진"></div>
-    </div>
+    <div id="pairs"></div>
+    <button class="ghost" id="addPair" style="width:100%;margin-top:10px">＋ 다른 공간 사진 추가 (최대 3곳)</button>
     <div class="row2">
       <div><label for="kind">청소 종류</label>
         <select id="kind"><option>입주청소</option><option>이사청소</option><option>거주청소</option><option>사무실 청소</option><option>매장 청소</option><option>상가 청소</option><option>학원 청소</option><option>욕실 청소</option><option>주방 청소</option><option>정기 청소</option></select></div>
