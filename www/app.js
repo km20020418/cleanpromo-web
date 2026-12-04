@@ -7,7 +7,7 @@ const UPDATE_URL = 'https://km20020418.github.io/cleanpromo-web/update/version.j
 const VERSION = window.APP_VERSION || 0;
 
 const CH = [
-  {k:'instagram', n:'인스타그램', btn:'인스타에 올리기', how:'글이 복사돼요 → 인스타 고르고 → 문구 칸을 길게 눌러 붙여넣기. 표지·청소 전·청소 후·달라진 점·문의 5장이 한 번에 넘어가요.'},
+  {k:'instagram', n:'인스타그램', btn:'인스타에 올리기', how:'글이 복사돼요 → 인스타 고르고 → 문구 칸을 길게 눌러 붙여넣기. 인스타용 디자인 5장이 한 번에 넘어가요.'},
   {k:'blog', n:'네이버 블로그', btn:'블로그에 올리기', how:'글이 복사돼요 → 블로그 앱에서 첫 줄은 제목, 나머지는 본문에 붙여넣기. 첫 사진을 대표이미지로 지정하세요.'},
   {k:'daangn', n:'당근', btn:'당근에 올리기', how:'글이 복사돼요 → 당근 비즈프로필 소식 쓰기에 붙여넣기'},
   {k:'place', n:'플레이스·카카오', btn:'플레이스·카카오에 올리기', how:'글이 복사돼요 → 스마트플레이스 소식 / 카카오채널 소식에 붙여넣기'}
@@ -17,7 +17,10 @@ const MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-5', 'claude-haiku-4-5'];
 const DEF = {logo1:'청소', logo2:'전문', bTel:'010-7532-4080', bSvc:'입주 · 사무실 · 매장 · 상가 · 학원',
   bPts:'깔끔하고 꼼꼼한 청소\n정기 관리 가능\n합리적인 비용', bBadge:'여성 안심 청소', bArea:'', bInsta:'', key:''};
 
-let texts = {}, cur = 'instagram', imgs = {B:null, A:null}, canv = {}, charImg = null;
+let texts = {}, cur = 'instagram', canv = {}, charImg = null, jobs = [];
+const pairs = [{B:null, A:null, label:''}];
+const imgs = pairs[0];
+const MAXP = 3;
 
 /* ---------- 저장소 ---------- */
 const store = {
@@ -42,23 +45,44 @@ $('closeSet').onclick = () => { saveSettings(); $('setSheet').hidden = true; hea
 /* ---------- 사진 ---------- */
 function loadImg(src){ return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
 loadImg(window.CHAR_IMG).then(im => charImg = im).catch(() => {});
-async function pick(which, file){
+function setImg(n, which, im){ pairs[n][which] = im; const el = $(`img${which}${n}`); if(el){ el.src = im.src; el.hidden = false; } }
+async function pick(n, which, file){
   if(!file) return;
-  try{ const im = await loadImg(URL.createObjectURL(file)); imgs[which] = im; const el = $('img'+which); el.src = im.src; el.hidden = false; }
+  try{ setImg(n, which, await loadImg(URL.createObjectURL(file))); }
   catch(e){ toast('사진을 열 수 없어요. 다른 사진을 골라 주세요.'); }
 }
-$('fB').addEventListener('change', e => pick('B', e.target.files[0]));
-$('fA').addEventListener('change', e => pick('A', e.target.files[0]));
 /* 폰 앱에서는 기본 사진 선택 창(앨범·카메라)을 쓴다 */
 const hasCam = native && Cap.isPluginAvailable && Cap.isPluginAvailable('Camera');
-async function camPick(which){
+async function camPick(n, which){
   try{
     const r = await P('Camera').getPhoto({source:'PROMPT', resultType:'dataUrl', quality:90, width:2048, correctOrientation:true,
       promptLabelHeader: which === 'B' ? '청소 전 사진' : '청소 후 사진', promptLabelPhoto:'앨범에서 고르기', promptLabelPicture:'지금 사진 찍기', promptLabelCancel:'취소'});
-    const im = await loadImg(r.dataUrl); imgs[which] = im; const el = $('img'+which); el.src = im.src; el.hidden = false;
+    setImg(n, which, await loadImg(r.dataUrl));
   }catch(e){ const m = String(e && e.message || e); if(!/cancel/i.test(m)) toast('사진을 불러오지 못했어요: ' + m); }
 }
-if(hasCam) ['B','A'].forEach(w => $('f'+w).addEventListener('click', e => { e.preventDefault(); camPick(w); }));
+/* 공간(전·후 한 쌍)을 1~3개까지 */
+function drawPairs(){
+  const box = $('pairs'); box.innerHTML = '';
+  pairs.forEach((p, n) => {
+    const wrap = document.createElement('div'); wrap.className = 'pair';
+    wrap.innerHTML = `<div class="ptop"><input type="text" id="lab${n}" placeholder="${n ? '공간 이름 (예: 주방)' : '공간 이름 (선택, 예: 욕실)'}">${n ? `<button class="ghost x" data-n="${n}">삭제</button>` : ''}</div>
+      <div class="pics">${['B','A'].map(w => `<div class="drop ${w === 'A' ? 'after' : 'before'}"><span class="tag">${w === 'B' ? '청소 전' : '청소 후'}</span><div><b>${w === 'B' ? '청소 전' : '청소 후'}</b>눌러서 선택</div><img id="img${w}${n}" alt="" hidden><input type="file" accept="image/*" id="f${w}${n}" aria-label="${w === 'B' ? '청소 전' : '청소 후'} 사진 ${n+1}"></div>`).join('')}</div>`;
+    box.append(wrap);
+    $(`lab${n}`).value = p.label || '';
+    $(`lab${n}`).addEventListener('input', e => { p.label = e.target.value.trim(); });
+    ['B','A'].forEach(w => {
+      if(p[w]){ const el = $(`img${w}${n}`); el.src = p[w].src; el.hidden = false; }
+      const f = $(`f${w}${n}`);
+      f.addEventListener('change', e => pick(n, w, e.target.files[0]));
+      if(hasCam) f.addEventListener('click', e => { e.preventDefault(); camPick(n, w); });
+    });
+  });
+  box.querySelectorAll('button.x').forEach(b => b.onclick = () => { pairs.splice(+b.dataset.n, 1); drawPairs(); });
+  $('addPair').hidden = pairs.length >= MAXP;
+}
+$('addPair').onclick = () => { if(pairs.length < MAXP){ pairs.push({B:null, A:null, label:''}); drawPairs(); } };
+drawPairs();
+const fullPairs = () => pairs.filter(p => p.B && p.A);
 function scaled(im, max, q = .85){ const s = Math.min(1, max/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
 const b64 = d => d.slice(d.indexOf(',')+1);
 
@@ -66,17 +90,26 @@ const b64 = d => d.slice(d.indexOf(',')+1);
 function data(){
   const b = brand(), kind = $('kind').value, place = val('place');
   return Object.assign({}, b, {title: $('title').value.trim() || defTitle(), place, kind,
-    sub: texts.sub || [place, kind].filter(Boolean).join(' · '), changes: Array.isArray(texts.changes) ? texts.changes : null, before: imgs.B, after: imgs.A, char: charImg});
+    sub: texts.sub || [place, kind].filter(Boolean).join(' · '), changes: Array.isArray(texts.changes) ? texts.changes : null, before: imgs.B, after: imgs.A, char: charImg, pairs: fullPairs()});
 }
 const defTitle = () => `${$('kind').value},\n새것처럼 깨끗하게`;
+/* 공간 수에 따라 인스타 5장 구성: 1곳=표지·전·후·달라진 점·문의 / 2곳=표지·비교1·비교2·달라진 점·문의 / 3곳=표지·비교1~3·문의 */
+function plan(){
+  const n = fullPairs().length;
+  const insta = n <= 1 ? ['cover','before','after','detail','contact'] : n === 2 ? ['cover','pair0','pair1','detail','contact'] : ['cover','pair0','pair1','pair2','contact'];
+  const name = k => k[0] === 'p' && k.startsWith('pair') ? '비교 ' + (+k.slice(4) + 1) : ({cover:'표지', before:'청소 전', after:'청소 후', detail:'달라진 점', contact:'문의'})[k];
+  return insta.map((k, i) => ({k, label:`인스타 ${i+1} ${name(k)}`, insta:true})).concat([{k:'blog', label:'블로그 대표'}, {k:'square', label:'당근·카카오'}, {k:'story', label:'스토리'}]);
+}
 async function renderAll(){
   if(!imgs.B || !imgs.A || $('res').hidden) return;
   await CleanTpl.ready();
-  const d = data();
-  if(!$('gal').children.length){
-    $('gal').innerHTML = CleanTpl.kinds.map(k => `<figure><canvas id="cv_${k}"></canvas>${LABEL[k]}</figure>`).join('');
+  const d = data(), pl = plan(), sig = pl.map(j => j.k).join();
+  if($('gal').dataset.sig !== sig){
+    $('gal').innerHTML = pl.map(j => `<figure><canvas id="cv_${j.k}"></canvas>${j.label}</figure>`).join('');
+    $('gal').dataset.sig = sig;
   }
-  CleanTpl.kinds.forEach(k => { canv[k] = CleanTpl.render(k, d, $('cv_' + k)); });
+  jobs = pl;
+  pl.forEach(j => { const kind = j.k.startsWith('pair') ? 'pair' : j.k; canv[j.k] = CleanTpl.render(kind, Object.assign({}, d, {pairIdx: j.k.startsWith('pair') ? +j.k.slice(4) : 0}), $('cv_' + j.k)); });
 }
 let tmr; $('title').addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(renderAll, 250); });
 ['kind','place'].forEach(id => $(id).addEventListener('change', renderAll));
@@ -98,15 +131,16 @@ function fallback(){
 /* ---------- AI 문구 (Claude API) ---------- */
 async function aiTexts(key){
   const b = brand();
-  const prompt = `당신은 동네 청소업체의 SNS 홍보 담당입니다. 첨부된 두 사진은 순서대로 [청소 전], [청소 후] 사진입니다. 사진에서 실제로 보이는 변화(물때, 기름때, 먼지, 얼룩, 바닥 광택 등)를 구체적으로 짚어 주세요. 사진에 보이지 않는 것은 지어내지 마세요. 고객 후기·별점·고객 발언을 지어내지 마세요.
+  const prompt = `당신은 동네 청소업체의 SNS 홍보 담당입니다. 첨부된 사진은 공간별 [청소 전], [청소 후] 사진 쌍입니다(1~3곳). 여러 곳이면 공간마다 달라진 점을 골고루 다뤄 주세요. 사진에서 실제로 보이는 변화(물때, 기름때, 먼지, 얼룩, 바닥 광택 등)를 구체적으로 짚어 주세요. 사진에 보이지 않는 것은 지어내지 마세요. 고객 후기·별점·고객 발언을 지어내지 마세요.
 업체 로고 이름: ${b.logo.join('')} / 전화: ${b.tel || '없음'} / 서비스: ${b.svc} / 강점: ${b.points.join(', ')} / 강조: ${b.badge} / 활동지역: ${b.area || '미입력'} / 인스타: ${b.insta || '없음'}
 이번 현장: ${$('kind').value}, 장소: ${val('place') || '미입력'}, 메모: ${val('memo') || '없음'}
 따뜻하고 친근한 사장님 말투로, 과장 광고 표현("최고","1위","100%") 없이 쓰세요.
 아래 JSON 하나만 출력하세요. 다른 말은 쓰지 마세요.
 {"title":"디자인 카드 제목. 사진 속 변화를 담은 짧은 문구 2줄, 각 줄 11자 이내, 줄 사이는 \\n","sub":"제목 아래 작은 설명 한 줄, 30자 이내(장소 · 청소 종류 · 특징)","changes":["사진에서 실제로 보이는 달라진 점 3개. 각 14자 이내 짧은 문구(예: 욕실 물때 제거)"],"instagram":"인스타 캡션 5~8줄, 빈 줄 후 지역·청소종류 해시태그 12~18개","blog":"첫 줄은 검색에 잘 걸리는 블로그 제목(지역+청소종류+후기). 다음 줄부터 본문 600~900자, 중간에 [사진: 청소 전], [사진: 청소 후] 자리 표시, 마지막에 문의 안내","daangn":"당근 비즈프로필 소식 4~6줄, 이웃에게 말하듯","place":"네이버 플레이스/카카오채널 소식 3~4줄"}`;
   const content = [
-    {type:'text', text:'[청소 전]'}, {type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64(scaled(imgs.B, 1024, .8))}},
-    {type:'text', text:'[청소 후]'}, {type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64(scaled(imgs.A, 1024, .8))}},
+    ...fullPairs().flatMap((p, n, all) => [
+      {type:'text', text:`[공간 ${n+1}${p.label ? ' · ' + p.label : ''} · 청소 전]`}, {type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64(scaled(p.B, all.length > 1 ? 800 : 1024, .8))}},
+      {type:'text', text:`[공간 ${n+1}${p.label ? ' · ' + p.label : ''} · 청소 후]`}, {type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64(scaled(p.A, all.length > 1 ? 800 : 1024, .8))}}]),
     {type:'text', text:prompt}
   ];
   let lastErr;
@@ -133,7 +167,8 @@ async function aiTexts(key){
 
 /* ---------- 실행 ---------- */
 async function run(){
-  if(!imgs.B || !imgs.A){ $('st').textContent = '청소 전·후 사진 두 장을 먼저 넣어 주세요.'; return; }
+  if(!imgs.B || !imgs.A){ $('st').textContent = '첫 번째 공간의 청소 전·후 사진을 먼저 넣어 주세요.'; return; }
+  if(pairs.some(p => !!p.B !== !!p.A)) toast('전·후 사진이 둘 다 있는 공간만 쓸게요', 3000);
   if(!val('bTel')){ $('setSheet').hidden = false; toast('전화번호를 먼저 적어 주세요'); return; }
   const key = val('key');
   $('go').disabled = $('regen').disabled = true;
@@ -187,8 +222,9 @@ async function shareFiles(list, text, withText){
 const jpg = k => canv[k].toDataURL('image/jpeg', .92);
 $('share').onclick = async () => {
   await renderAll();
-  const t = texts[cur] || '', B = scaled(imgs.B, 2048, .9), A = scaled(imgs.A, 2048, .9);
-  const set = {instagram:['cover','before','after','detail','contact'].map(jpg), blog:[jpg('blog'), B, A], daangn:[jpg('square')], place:[jpg('square')]}[cur];
+  const t = texts[cur] || '';
+  const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
+  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
   shareFiles(set, t, cur !== 'instagram');
 };
 $('story').onclick = async () => { await renderAll(); shareFiles([jpg('story')], '', false); };
@@ -200,14 +236,17 @@ async function saveHistory(){
   const item = {id, when:new Date().toLocaleDateString('ko-KR'), kind:$('kind').value, place:val('place'), memo:val('memo'), title:$('title').value, texts, thumb:canv.cover ? scaled(canv.cover, 160, .7) : ''};
   if(native){
     try{
-      await P('Filesystem').writeFile({path:`hist/${id}_b.jpg`, data:b64(scaled(imgs.B, 1600, .85)), directory:'DATA', recursive:true});
-      await P('Filesystem').writeFile({path:`hist/${id}_a.jpg`, data:b64(scaled(imgs.A, 1600, .85)), directory:'DATA', recursive:true});
-      item.saved = true;
+      const fp = fullPairs();
+      for(let n = 0; n < fp.length; n++){
+        await P('Filesystem').writeFile({path:`hist/${id}_${n}b.jpg`, data:b64(scaled(fp[n].B, 1600, .85)), directory:'DATA', recursive:true});
+        await P('Filesystem').writeFile({path:`hist/${id}_${n}a.jpg`, data:b64(scaled(fp[n].A, 1600, .85)), directory:'DATA', recursive:true});
+      }
+      item.saved = 2; item.labels = fp.map(p => p.label || '');
     }catch(e){}
   }
   h.unshift(item);
   const removed = h.splice(15);
-  if(native) removed.forEach(r => ['b','a'].forEach(s => P('Filesystem').deleteFile({path:`hist/${r.id}_${s}.jpg`, directory:'DATA'}).catch(() => {})));
+  if(native) removed.forEach(r => (r.saved === 2 ? (r.labels || ['']).flatMap((_, n) => [n+'b', n+'a']) : ['b','a']).forEach(s => P('Filesystem').deleteFile({path:`hist/${r.id}_${s}.jpg`, directory:'DATA'}).catch(() => {})));
   if(!store.set('hist2', h)){ h.splice(5); store.set('hist2', h); }
   renderHistory();
 }
@@ -224,8 +263,14 @@ async function openHistory(it){
   if(!it.saved || !native){ toast('이 기록은 사진이 저장되지 않았어요'); return; }
   try{
     const rd = s => P('Filesystem').readFile({path:`hist/${it.id}_${s}.jpg`, directory:'DATA'}).then(r => loadImg('data:image/jpeg;base64,' + r.data));
-    imgs.B = await rd('b'); imgs.A = await rd('a');
-    $('imgB').src = imgs.B.src; $('imgB').hidden = false; $('imgA').src = imgs.A.src; $('imgA').hidden = false;
+    const labels = it.saved === 2 ? (it.labels || ['']) : [''];
+    const loaded = [];
+    for(let n = 0; n < labels.length; n++){
+      const pre = it.saved === 2 ? n : '';
+      loaded.push({B: await rd(pre + 'b'), A: await rd(pre + 'a'), label: labels[n]});
+    }
+    pairs.length = 1; Object.assign(pairs[0], loaded[0]); loaded.slice(1).forEach(p => pairs.push(p));
+    drawPairs();
     $('kind').value = it.kind; $('place').value = it.place || ''; $('memo').value = it.memo || '';
     texts = it.texts; $('title').value = it.title || texts.title || defTitle();
     $('res').hidden = false; await renderAll(); show('instagram');
@@ -251,7 +296,7 @@ async function checkUpdate(manual){
     setUpd(`버전 ${v.version} 받는 중…`);
     if(manual) toast(`버전 ${v.version} 받는 중이에요…`, 5000);
     const bundle = await U.download({url: v.url, version: String(v.version)});
-    const busy = !!(imgs.B || imgs.A) || !$('setSheet').hidden;
+    const busy = pairs.some(p => p.B || p.A) || !$('setSheet').hidden;
     if(busy && !manual){ await U.next({id: bundle.id}); setUpd(`버전 ${v.version} 준비됨 · 앱을 다시 켜면 적용돼요`); }
     else { setUpd('적용 중…'); await U.set({id: bundle.id}); }
   }catch(e){ setUpd('업데이트 오류: ' + ((e && (e.message || e.code)) || e)); }
