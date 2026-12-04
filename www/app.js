@@ -8,9 +8,9 @@ const VERSION = window.APP_VERSION || 0;
 
 const CH = [
   {k:'instagram', n:'인스타그램', btn:'인스타에 올리기', how:'글이 복사돼요 → 인스타 고르고 → 문구 칸을 길게 눌러 붙여넣기. 인스타용 디자인 5장이 한 번에 넘어가요.'},
-  {k:'blog', n:'네이버 블로그', btn:'블로그에 올리기', how:'글이 복사돼요 → 블로그 앱에서 첫 줄은 제목, 나머지는 본문에 붙여넣기. 첫 사진을 대표이미지로 지정하세요.'},
-  {k:'daangn', n:'당근', btn:'당근에 올리기', how:'글이 복사돼요 → 당근 비즈프로필 소식 쓰기에 붙여넣기'},
-  {k:'place', n:'플레이스·카카오', btn:'플레이스·카카오에 올리기', how:'글이 복사돼요 → 스마트플레이스 소식 / 카카오채널 소식에 붙여넣기'}
+  {k:'blog', n:'네이버 블로그', btn:'블로그에 올리기', how:'사진이 안 넘어가면 "갤러리에 저장" → 블로그 앱 글쓰기에서 사진 추가. 글은 첫 줄은 제목, 나머지는 본문에 붙여넣기. 첫 사진을 대표이미지로 지정하세요.'},
+  {k:'daangn', n:'당근', btn:'당근에 올리기', how:'당근은 공유로 사진이 안 넘어갈 수 있어요 → "갤러리에 저장" 후 당근 비즈프로필 소식 쓰기에서 사진 추가, 글은 붙여넣기'},
+  {k:'place', n:'플레이스·카카오', btn:'플레이스·카카오에 올리기', how:'"갤러리에 저장" 후 스마트플레이스 소식 / 카카오채널 소식에서 사진 추가, 글은 붙여넣기'}
 ];
 const LABEL = {cover:'인스타 1 표지', before:'인스타 2 청소 전', after:'인스타 3 청소 후', detail:'인스타 4 달라진 점', contact:'인스타 5 문의', blog:'블로그 대표', square:'당근·카카오', story:'스토리'};
 const AI_URL = 'https://cleanpromo-ai.km20020418.workers.dev';
@@ -320,7 +320,28 @@ $('share').onclick = async () => {
   const t = texts[cur] || '';
   const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
   const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
-  shareFiles(set, t, cur !== 'instagram'); logPost();
+  shareFiles(set, t, false); logPost();
+};
+/* 갤러리에 저장: 당근·블로그처럼 공유로 사진이 안 넘어가는 앱은 앱 안에서 사진을 고르면 된다 */
+const hasMedia = native && Cap.isPluginAvailable && Cap.isPluginAvailable('Media');
+$('saveImg').hidden = !hasMedia;
+async function albumId(M){
+  const base = (await M.getAlbumsPath()).path, dir = base + '/청소홍보';
+  try{ await M.createAlbum({name:'청소홍보'}); }catch(e){ /* 이미 있으면 그대로 사용 */ }
+  return dir;
+}
+$('saveImg').onclick = async () => {
+  await renderAll();
+  const t = texts[cur] || ''; await copyText(t);
+  const photos = () => fullPairs().flatMap(p => [scaled(p.B, 2048, .9), scaled(p.A, 2048, .9)]);
+  const set = cur === 'instagram' ? jobs.filter(j => j.insta).map(j => jpg(j.k)).concat([jpg('story')]) : cur === 'blog' ? [jpg('blog'), ...photos()] : [jpg('square')];
+  try{
+    const M = P('Media'), alb = await albumId(M), ts = Date.now();
+    for(let i = 0; i < set.length; i++){
+      await M.savePhoto({path: set[i], albumIdentifier: alb, fileName: `cleanpromo_${ts}_${i+1}`});
+    }
+    toast(`갤러리 '청소홍보' 앨범에 ${set.length}장 저장했어요. 글도 복사됐어요`, 4000);
+  }catch(e){ toast('저장하지 못했어요: ' + ((e && e.message) || e), 4000); }
 };
 $('story').onclick = async () => { await renderAll(); shareFiles([jpg('story')], '', false); };
 
