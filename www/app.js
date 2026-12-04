@@ -40,7 +40,7 @@ function headerLogo(){ const b = brand(); $('hLogo').textContent = ''; $('hLogo'
 /* ---------- 설정 ---------- */
 loadSettings(); headerLogo();
 $('ver').textContent = `버전 ${VERSION}`;
-$('openSet').onclick = () => $('setSheet').hidden = false;
+$('openSet').onclick = () => { showUsage(); $('setSheet').hidden = false; };
 $('closeSet').onclick = () => { saveSettings(); $('setSheet').hidden = true; headerLogo(); renderAll(); toast('저장했어요'); };
 
 /* ---------- 사진 ---------- */
@@ -172,6 +172,29 @@ function fallback(){
   };
 }
 
+/* ---------- AI 무료 사용량 (구글 기준: 미국 서부 자정 = 한국 오후 4~5시에 초기화) ---------- */
+function ptNow(){
+  const f = new Intl.DateTimeFormat('en-US', {timeZone:'America/Los_Angeles', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
+  const o = {}; f.formatToParts(new Date()).forEach(p => o[p.type] = p.value);
+  return {day:`${o.year}-${o.month}-${o.day}`, sec:(+o.hour)*3600 + (+o.minute)*60 + (+o.second)};
+}
+function resetAt(){ const n = ptNow(); return new Date(Date.now() + (86400 - n.sec)*1000); }
+function fmtTime(d){
+  const today = new Date().toDateString() === d.toDateString();
+  return `${today ? '오늘' : '내일'} ${d.toLocaleTimeString('ko-KR', {hour:'numeric', minute:'2-digit'})}`;
+}
+function usage(){ const u = store.get('aiUse', {}), day = ptNow().day; return u.day === day ? u : {day, n:0, blocked:false, limit:u.limit || 0}; }
+function bumpUsage(){ const u = usage(); u.n++; store.set('aiUse', u); showUsage(); }
+function markBlocked(){ const u = usage(); u.blocked = true; u.limit = u.n; store.set('aiUse', u); showUsage(); }
+function showUsage(){
+  const u = usage(), el = $('aiUse'); if(!el) return;
+  const lim = u.limit ? ` (지난번엔 하루 ${u.limit}회쯤에서 막혔어요)` : '';
+  el.textContent = u.blocked
+    ? `오늘 무료 사용량을 다 썼어요. ${fmtTime(resetAt())}부터 다시 쓸 수 있어요.`
+    : `오늘 AI 사용 ${u.n}회${lim} · ${fmtTime(resetAt())}에 초기화돼요`;
+}
+showUsage();
+
 /* ---------- AI 문구 (Claude API) ---------- */
 async function aiTexts(){
   const code = val('aiCode'), key = val('key');
@@ -198,13 +221,13 @@ async function aiTexts(){
     });
     const j = await r.json().catch(() => ({}));
     if(r.ok){
-      store.set('model', model);
+      store.set('model', model); if(code) bumpUsage();
       const t = (j.content || []).map(c => c.text || '').join('');
       const o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}')+1));
       CH.forEach(c => { if(typeof o[c.k] !== 'string') throw new Error('형식 오류'); });
       return o;
     }
-    lastErr = {status:r.status, msg:(j.error && j.error.message) || ''};
+    lastErr = {status:r.status, msg:(j.error && j.error.message) || '', daily:!!(j.error && j.error.daily), retry:(j.error && j.error.retryAfterSec) || 0};
     if(r.status === 404 || (r.status === 400 && /model/i.test(lastErr.msg))) { if(store.get('model', null) === model) store.set('model', null); continue; }
     break;
   }
@@ -216,7 +239,8 @@ async function run(){
   if(!imgs.B || !imgs.A){ $('st').textContent = '첫 번째 공간의 청소 전·후 사진을 먼저 넣어 주세요.'; return; }
   if(pairs.some(p => !!p.B !== !!p.A)) toast('전·후 사진이 둘 다 있는 공간만 쓸게요', 3000);
   if(!val('bTel')){ $('setSheet').hidden = false; toast('전화번호를 먼저 적어 주세요'); return; }
-  const key = val('aiCode') || val('key');
+  let key = val('aiCode') || val('key');
+  if(val('aiCode') && usage().blocked){ key = ''; toast(`오늘 무료 AI는 다 썼어요. ${fmtTime(resetAt())}부터 다시 돼요`, 4000); }
   $('go').disabled = $('regen').disabled = true;
   $('st').textContent = key ? '사진을 보고 글을 쓰는 중이에요… (20~40초)' : '만드는 중…'; $('st').classList.add('pulse');
   if(key){
@@ -225,7 +249,9 @@ async function run(){
       texts = fallback();
       const s = e && e.status;
       $('st').textContent = s === 401 ? 'AI 연결 코드가 맞지 않아요(설정 확인). 기본 문구로 만들었어요.'
-        : s === 429 || s === 529 ? 'AI가 바빠요. 잠시 후 다시 해 주세요. 우선 기본 문구로 만들었어요.'
+        : s === 429 && e.daily ? (markBlocked(), `오늘 무료 사용량을 다 썼어요. ${fmtTime(resetAt())}부터 다시 쓸 수 있어요. 우선 기본 문구로 만들었어요.`)
+        : s === 429 ? `잠깐 사용량이 많아요. ${e.retry ? e.retry + '초' : '1분쯤'} 뒤에 '다른 문구로'를 눌러 주세요. 우선 기본 문구로 만들었어요.`
+        : s === 529 ? 'AI가 바빠요. 잠시 후 다시 해 주세요. 우선 기본 문구로 만들었어요.'
         : s === 400 && /credit|balance/i.test(e.msg) ? 'AI 키 잔액이 부족해요. 기본 문구로 만들었어요.'
         : navigator.onLine === false ? '인터넷 연결이 없어 기본 문구로 만들었어요.'
         : 'AI 문구를 못 받아 기본 문구로 만들었어요.';
