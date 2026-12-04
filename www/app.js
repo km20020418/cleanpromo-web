@@ -49,6 +49,16 @@ async function pick(which, file){
 }
 $('fB').addEventListener('change', e => pick('B', e.target.files[0]));
 $('fA').addEventListener('change', e => pick('A', e.target.files[0]));
+/* 폰 앱에서는 기본 사진 선택 창(앨범·카메라)을 쓴다 */
+const hasCam = native && Cap.isPluginAvailable && Cap.isPluginAvailable('Camera');
+async function camPick(which){
+  try{
+    const r = await P('Camera').getPhoto({source:'PROMPT', resultType:'dataUrl', quality:90, width:2048, correctOrientation:true,
+      promptLabelHeader: which === 'B' ? '청소 전 사진' : '청소 후 사진', promptLabelPhoto:'앨범에서 고르기', promptLabelPicture:'지금 사진 찍기', promptLabelCancel:'취소'});
+    const im = await loadImg(r.dataUrl); imgs[which] = im; const el = $('img'+which); el.src = im.src; el.hidden = false;
+  }catch(e){ const m = String(e && e.message || e); if(!/cancel/i.test(m)) toast('사진을 불러오지 못했어요: ' + m); }
+}
+if(hasCam) ['B','A'].forEach(w => $('f'+w).addEventListener('click', e => { e.preventDefault(); camPick(w); }));
 function scaled(im, max, q = .85){ const s = Math.min(1, max/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
 const b64 = d => d.slice(d.indexOf(',')+1);
 
